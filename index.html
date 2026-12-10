@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Padel-Liga</title>
 <script>
 /* ===== EINSTELLUNG =====================================================
@@ -17,13 +17,15 @@ var LIGA = "runde-k7m3x9q2";
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Kopf als Padelfeld von oben (blau, weisse Linien). Darunter eine Spalte: Rangliste, Spieltage, Spieler, Regeln. Ballgelb nur für den Führenden. */
-:root{--bg:#EEF2F7;--surface:#FFFFFF;--ink:#0E1D31;--muted:#566882;--line:#D3DCE8;--court-fill:#1B4FA8;--on-court:#FFFFFF;--ball:#D9F03A;--on-ball:#16220A;--good:#187A50;--bad:#B93A34;--bad-soft:#FBE9E7;--display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;--body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0A1422;--surface:#122136;--ink:#E9EFF7;--muted:#93A5BE;--line:#243850;--court-fill:#1A4690;--good:#4FC28F;--bad:#FF8A80;--bad-soft:#3A1D1F}}
+:root{--bg:#EEF2F7;--surface:#FFFFFF;--ink:#0E1D31;--muted:#566882;--line:#D3DCE8;--court-fill:#1B4FA8;--accent:#1B4FA8;--on-court:#FFFFFF;--ball:#D9F03A;--on-ball:#16220A;--good:#187A50;--bad:#B93A34;--bad-soft:#FBE9E7;--display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;--body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0A1422;--surface:#122136;--ink:#E9EFF7;--muted:#93A5BE;--line:#243850;--court-fill:#1A4690;--accent:#8DB6FF;--good:#4FC28F;--bad:#FF8A80;--bad-soft:#3A1D1F}}
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 var(--body)}
 h1,h2,h3{font-family:var(--display);font-weight:800;line-height:1.05;margin:0;text-wrap:balance;letter-spacing:.01em;text-transform:uppercase}
-.wrap{max-width:640px;margin:0 auto;padding:16px 16px 56px;display:flex;flex-direction:column;gap:28px}
+.wrap{max-width:640px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px calc(112px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:20px}
+.view{display:none;flex-direction:column;gap:24px}
+body[data-view="rangliste"] .view[data-view="rangliste"],body[data-view="spieltage"] .view[data-view="spieltage"],body[data-view="spieler"] .view[data-view="spieler"],body[data-view="regeln"] .view[data-view="regeln"]{display:flex}
 .num{font-variant-numeric:tabular-nums}
 button{font:600 15px/1 var(--body);color:var(--on-court);background:var(--court-fill);border:1px solid var(--court-fill);border-radius:6px;padding:11px 14px;cursor:pointer}
 button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
@@ -39,12 +41,18 @@ input,select{font:500 16px/1.2 var(--body);color:var(--ink);background:var(--sur
 .court h1 i{width:.2em;height:.2em;border-radius:50%;background:var(--ball);display:inline-block;flex:none}
 .court p{margin:10px 0 0;max-width:34ch;font-weight:500}
 .next{margin-top:20px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;border-top:2px solid rgba(255,255,255,.34);padding-top:14px}
+.next .vs{flex:1 1 100%;display:flex;flex-direction:column;gap:6px;margin-top:6px;font-weight:600;font-size:17px}
+.next .vs div{display:flex;align-items:center}
+.next .vs em{font-style:normal;font-size:12px;letter-spacing:.1em;text-transform:uppercase;opacity:.8;margin-left:2px}
+.next .av{border-color:var(--court-fill);box-shadow:0 0 0 1px rgba(255,255,255,.6);background:#fff;color:var(--court-fill)}
+.court .onc{margin-top:18px;background:var(--ball);color:var(--on-ball);border-color:var(--ball)}
 .next b{font-family:var(--display);font-weight:600;font-size:22px;text-transform:uppercase;letter-spacing:.02em}
 .next span{font-size:15px}
 
-#mode{display:none;margin:-12px 0;padding:12px 14px;border-left:4px solid var(--bad);background:var(--bad-soft);border-radius:4px;font-size:14px}
-#status{margin:-12px 0 -12px;font-size:14px;color:var(--muted);min-height:1.5em}
-#status[data-kind="err"]{color:var(--bad);font-weight:600}
+#mode{display:none;margin:0;padding:12px 14px;border-left:4px solid var(--bad);background:var(--bad-soft);border-radius:4px;font-size:14px}
+#status{position:fixed;z-index:6;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));margin:0;width:max-content;max-width:min(608px,calc(100vw - 32px));padding:10px 16px;border-radius:999px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:500;box-shadow:0 6px 20px rgba(0,0,0,.22)}
+#status:empty{display:none}
+#status[data-kind="err"]{background:var(--bad);color:#fff;border-radius:12px}
 .sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:12px}
 .sec-head h2{font-size:30px}
 .sec-head small{color:var(--muted);font-size:14px}
@@ -98,11 +106,15 @@ input,select{font:500 16px/1.2 var(--body);color:var(--ink);background:var(--sur
 .day.compact .line{display:flex;align-items:center;font-size:15px;min-width:0}
 .day.compact .day-head b{font-size:20px}
 .day.compact button{align-self:flex-start;font-size:14px;padding:8px 12px}
-.plan{margin-top:14px;border:1px solid var(--line);border-radius:8px;padding:16px;background:var(--surface)}
+.plan{border:1px solid var(--line);border-radius:8px;padding:4px 16px;background:var(--surface)}
+.plan[open]{padding-bottom:16px}
+.plan summary{cursor:pointer;font-weight:600;padding:12px 0}
+.plan h3{margin-top:22px}
 .plan h3{font-size:20px;margin-bottom:6px}
+.panel h3{font-size:20px;margin-bottom:10px}
 .plan .fields{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:12px}
 .plan label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted);flex:1 1 9rem}
-.newday{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:14px}
+.newday{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:6px}
 .newday label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted);flex:1 1 10rem}
 
 .panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px}
@@ -117,38 +129,45 @@ input,select{font:500 16px/1.2 var(--body);color:var(--ink);background:var(--sur
 .vh{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .vh:focus-visible+.filebtn{outline:3px solid var(--ball);outline-offset:2px}
 .names label,.end label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted)}
-.end{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:12px}
+.end{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+button.wide{width:100%;padding:14px}
 .end label{flex:1 1 11rem}
+.tabs{position:fixed;z-index:5;left:0;right:0;bottom:0;display:flex;justify-content:center;background:var(--surface);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-right))}
+.tabs a{flex:1 1 0;max-width:160px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 4px 6px;border-radius:8px;color:var(--muted);text-decoration:none;font-size:12px;font-weight:600;position:relative}
+.tabs a[aria-current="page"]{color:var(--accent)}
+.tabs a[aria-current="page"]::before{content:"";position:absolute;top:-7px;width:34px;height:4px;border-radius:0 0 4px 4px;background:var(--accent)}
+.day.compact .score{margin-top:2px}
 .rules{margin:0;padding-left:1.15em;display:flex;flex-direction:column;gap:7px;max-width:65ch}
 @media (max-width:400px){.court{padding:30px 20px 24px}.row{gap:10px;padding:14px 12px}}
 </style>
 </head>
-<body>
+<body data-view="rangliste">
 <div class="wrap">
-
-<header class="court">
-  <h1>Padel-Liga<i aria-hidden="true"></i></h1>
-  <p>Vier Spieler, jeder sammelt für sich. Wer am Ende Letzter ist, zahlt das Essen.</p>
-  <div class="next" id="next"><b>Nächster Spieltag</b><span>wird geladen</span></div>
-</header>
-
 <p id="mode">Testmodus: Die Resultate werden nur auf diesem Gerät gespeichert. Sobald in der Datei die Firebase-Adresse eingetragen ist, sehen alle denselben Stand.</p>
-<p id="status" role="status" aria-live="polite">Verbinde …</p>
 
-<section aria-labelledby="h-table">
-  <div class="sec-head"><h2 id="h-table">Rangliste</h2><small id="table-meta" class="num"></small></div>
-  <div id="season"></div>
-  <ol class="table" id="table"></ol>
+<section class="view" data-view="rangliste">
+  <header class="court">
+    <h1>Padel-Liga<i aria-hidden="true"></i></h1>
+    <p>Vier Spieler, jeder sammelt für sich. Wer am Ende Letzter ist, zahlt das Essen.</p>
+    <div class="next" id="next"><b>Nächster Spieltag</b><span>wird geladen</span></div>
+    <button type="button" class="onc" data-go="spieltage">Resultat eintragen</button>
+  </header>
+  <section aria-labelledby="h-table">
+    <div class="sec-head"><h2 id="h-table">Rangliste</h2><small id="table-meta" class="num"></small></div>
+    <div id="season"></div>
+    <ol class="table" id="table"></ol>
+  </section>
 </section>
 
-<section aria-labelledby="h-days">
+<section class="view" data-view="spieltage" aria-labelledby="h-days">
   <div class="sec-head"><h2 id="h-days">Spieltage</h2><small>alle zwei Wochen</small></div>
   <div class="days" id="days"><p class="empty">Spieltage werden geladen …</p></div>
-  <div class="newday">
-    <label for="new-date">Neuer Spieltag am<input type="date" id="new-date"></label>
-    <button type="button" class="ghost" data-action="add-day">Spieltag hinzufügen</button>
-  </div>
-  <div class="plan">
+  <details class="plan">
+    <summary>Spieltag hinzufügen oder Saison planen</summary>
+    <div class="newday">
+      <label for="new-date">Einzelner Spieltag am<input type="date" id="new-date"></label>
+      <button type="button" class="ghost" data-action="add-day">Spieltag hinzufügen</button>
+    </div>
     <h3>Saison planen</h3>
     <p class="preview">Legt die Spieltage im Abstand von zwei Wochen an und wechselt die Paarungen reihum. Jedes Datum lässt sich danach einzeln ändern.</p>
     <div class="fields">
@@ -157,12 +176,13 @@ input,select{font:500 16px/1.2 var(--body);color:var(--ink);background:var(--sur
       <button type="button" id="plan-btn" data-action="plan">Spielplan erstellen</button>
     </div>
     <p class="preview" id="plan-info" style="margin-top:10px"></p>
-  </div>
+  </details>
 </section>
 
-<section class="panel" aria-labelledby="h-cfg">
-  <h2 id="h-cfg">Spieler und Saison</h2>
-  <p class="preview" style="margin:0 0 14px">Bilder werden sofort gespeichert und quadratisch zugeschnitten. Namen speicherst du mit dem Knopf unten.</p>
+<section class="view" data-view="spieler" aria-labelledby="h-cfg">
+  <div class="sec-head"><h2 id="h-cfg">Spieler</h2></div>
+  <div class="panel">
+    <p class="preview" style="margin:0 0 14px">Bilder werden sofort gespeichert und quadratisch zugeschnitten. Namen speicherst du mit dem Knopf unten.</p>
   <div class="names">
     <div class="player">
       <span id="pa-0"></span>
@@ -193,14 +213,19 @@ input,select{font:500 16px/1.2 var(--body);color:var(--ink);background:var(--sur
       </div>
     </div>
   </div>
-  <div class="end">
-    <label for="end-date">Saisonende (optional)<input type="date" id="end-date"></label>
-    <button type="button" data-action="save-config">Namen und Saison speichern</button>
   </div>
+  <div class="panel">
+    <h3>Saison</h3>
+    <div class="end">
+      <label for="end-date">Saisonende (optional)<input type="date" id="end-date"></label>
+    </div>
+  </div>
+  <button type="button" class="wide" data-action="save-config">Namen und Saison speichern</button>
 </section>
 
-<section class="panel" aria-labelledby="h-rules">
-  <h2 id="h-rules">Regeln</h2>
+<section class="view" data-view="regeln" aria-labelledby="h-rules">
+  <div class="sec-head"><h2 id="h-rules">Regeln</h2></div>
+  <div class="panel">
   <ul class="rules">
     <li>Gespielt wird Doppel, zwei gegen zwei, auf bis zu drei Sätze. Die Paarungen wechseln.</li>
     <li>Sieg gibt jedem Spieler des Teams 3 Punkte, Unentschieden je 1 Punkt, Niederlage 0.</li>
@@ -209,9 +234,12 @@ input,select{font:500 16px/1.2 var(--body);color:var(--ink);background:var(--sur
     <li>Bei Punktgleichheit entscheiden Satzdifferenz, dann Game-Differenz, dann die Anzahl Siege.</li>
     <li>Wer am Saisonende Letzter ist, lädt die anderen drei zum Essen ein.</li>
   </ul>
+  </div>
 </section>
 
 </div>
+<p id="status" role="status" aria-live="polite">Verbinde …</p>
+<nav class="tabs" aria-label="Bereiche"><a href="#rangliste" data-tab="rangliste"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V11h5v9M9.5 20V4h5v16M15 20v-6h5v6"/></svg><span>Rangliste</span></a><a href="#spieltage" data-tab="spieltage"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Spieltage</span></a><a href="#spieler" data-tab="spieler"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9.5" r="2.4"/><path d="M16.5 14.6c2.6.2 4.5 2 4.5 4.6"/></svg><span>Spieler</span></a><a href="#regeln" data-tab="regeln"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h9l4 4v13H6z"/><path d="M15 3.5v4h4M9 12h7M9 16h7"/></svg><span>Regeln</span></a></nav>
 <script>
 /*PURE-START*/
 var PAIRINGS=[[[0,1],[2,3]],[[0,2],[1,3]],[[0,3],[1,2]]];
@@ -257,16 +285,16 @@ function previewText(pairing,sets){var r=matchResult(sets);if(!r.any)return "Gam
 function renderTable(){var rows=computeTable(config.players,days);var h="";rows.forEach(function(x){var sub=x.sp?x.sp+(x.sp===1?" Spiel":" Spiele")+" · "+x.s+" S · "+x.u+" U · "+x.n+" N · Sätze "+x.sf+":"+x.sa+" · Games "+x.gf+":"+x.ga:"noch keine Spiele";var pay=x.last?'<span class="pay">'+(rows.lastCount>1?"geteilter letzter Platz":"zahlt aktuell das Essen")+"</span>":"";h+='<li class="row"'+(x.lead?' data-lead="1"':"")+'><span class="rank num">'+(rows.played?x.rank:"–")+'</span>'+avatarHtml(x.i)+'<div class="who"><strong>'+esc(x.name)+'</strong><span class="sub num">'+esc(sub)+"</span>"+pay+'</div><span class="pts num">'+x.pts+"<small>Pkt</small></span></li>";});$("table").innerHTML=h;$("table-meta").textContent=rows.played?rows.played+(rows.played===1?" Spiel gewertet":" Spiele gewertet"):"";var s="";if(isIso(config.endDate)){var over=config.endDate<todayIso();var losers=rows.filter(function(x){return x.last;});if(over&&losers.length===1)s='<p class="banner">Saison beendet am '+esc(fmtDate(config.endDate))+". "+esc(losers[0].name)+" zahlt das Essen.</p>";else if(over&&losers.length>1)s='<p class="banner">Saison beendet am '+esc(fmtDate(config.endDate))+". Der letzte Platz ist geteilt, ein Entscheidungsspiel muss her.</p>";else s='<p class="preview" style="margin:0 0 12px">Saison läuft bis '+esc(fmtDate(config.endDate))+".</p>";}$("season").innerHTML=s;}
 
 function byDateAsc(a,b){return (a.date||"9999").localeCompare(b.date||"9999");}
-function renderNext(){var up=days.filter(function(d){return !isPlayed(d);}).sort(byDateAsc);var el=$("next");if(!up.length){el.innerHTML="<b>Nächster Spieltag</b><span>"+(loaded?"noch nicht geplant":"wird geladen")+"</span>";return;}var d=up[0];var open=d.matches.filter(function(m){return !m.done;});var who=open.length?open.map(function(m){return teamName(m.pairing,0)+" gegen "+teamName(m.pairing,1);}).join(" · "):"Paarung noch offen";el.innerHTML="<b>"+esc(fmtDate(d.date,true))+"</b><span>"+esc((relDay(d.date)?relDay(d.date)+" · ":"")+who)+"</span>";}
+function renderNext(){var up=days.filter(function(d){return !isPlayed(d);}).sort(byDateAsc);var el=$("next");if(!up.length){el.innerHTML="<b>Nächster Spieltag</b><span>"+(loaded?"noch nicht geplant":"wird geladen")+"</span>";return;}var d=up[0];var open=d.matches.filter(function(m){return !m.done;});var who=open.length?open.map(function(m){return '<div class="vs"><div>'+teamHtml(m.pairing,0)+"</div><em>gegen</em><div>"+teamHtml(m.pairing,1)+"</div></div>";}).join(""):'<span>Paarung noch offen</span>';el.innerHTML="<b>"+esc(fmtDate(d.date,true))+"</b><span>"+esc(relDay(d.date))+"</span>"+who;}
 
 function matchHtml(d,m,idx){var key=d.id+"|"+m.id,sets=draftSets(key,m),r=matchResult(m.sets),editable=!m.done;var h='<div class="match"><div class="match-top"><em>Spiel '+(idx+1)+'</em><span class="pill'+(m.done?" done":"")+'">'+(m.done?(r.outcome==="D"?"Unentschieden":"gewertet"):"offen")+"</span></div>";h+='<div class="score"><span></span><span class="lab">Satz 1</span><span class="lab">Satz 2</span><span class="lab">Satz 3</span><span class="lab">Pkt</span>';[0,1].forEach(function(side){var mine=side===0?"A":"B",win=m.done&&r.outcome===mine;h+='<span class="team'+(win?" win":"")+'">'+teamHtml(m.pairing,side)+"</span>";for(var i=0;i<3;i++){var v=side===0?sets[i].a:sets[i].b;if(editable){var dv=drafts[key]?(side===0?drafts[key][i].a:drafts[key][i].b):(v===null?"":String(v));h+='<input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" id="g-'+d.id+"-"+m.id+"-"+i+"-"+side+'" data-key="'+key+'" data-set="'+i+'" data-side="'+side+'" value="'+esc(dv)+'" aria-label="Satz '+(i+1)+", Games "+esc(teamName(m.pairing,side))+'">';}else{h+='<span class="g num'+(v===null?" off":"")+'">'+(v===null?"–":v)+"</span>";}}var pts=m.done?(r.outcome==="D"?1:(win?3:0)):null;h+='<span class="p num'+(win?" win":"")+'">'+(pts===null?"–":"+"+pts)+"</span>";});h+="</div>";if(editable)h+='<p class="preview" id="pv-'+d.id+"-"+m.id+'">'+esc(previewText(m.pairing,sets))+"</p>";else h+='<p class="preview">'+esc(previewText(m.pairing,m.sets))+"</p>";var dk="m|"+key;h+='<div class="acts">';if(!m.done)h+='<button type="button" data-action="save-match" data-key="'+key+'">Resultat speichern</button>';else h+='<button type="button" class="ghost" data-action="reopen-match" data-key="'+key+'">Korrigieren</button>';h+='<button type="button" class="'+(armed===dk?"danger":"ghost")+'" data-action="del-match" data-key="'+key+'">'+(armed===dk?"Wirklich löschen?":"Spiel löschen")+"</button></div></div>";return h;}
 
-function dayHtml(d){var h='<article class="day"><div class="day-head"><b>'+esc(fmtDate(d.date))+"</b><span>"+esc(relDay(d.date))+"</span></div>";if(!d.matches.length)h+='<p class="preview">Noch kein Spiel angesetzt.</p>';d.matches.forEach(function(m,i){h+=matchHtml(d,m,i);});var sug=suggestPairing(days);h+='<div class="acts day-edit"><select id="np-'+d.id+'" aria-label="Paarung für das neue Spiel">';for(var p=0;p<3;p++)h+='<option value="'+p+'"'+(p===sug?" selected":"")+">"+esc(teamName(p,0)+" gegen "+teamName(p,1))+"</option>";h+='</select><button type="button" class="ghost" data-action="add-match" data-day="'+d.id+'">Spiel hinzufügen</button><button type="button" class="ghost" data-action="toggle-edit" data-day="'+d.id+'">'+(editDay===d.id?"Fertig":"Spieltag ändern")+"</button></div>";if(editDay===d.id){var dk="d|"+d.id;h+='<div class="acts"><label for="dd-'+d.id+'">Datum</label><input type="date" id="dd-'+d.id+'" data-day="'+d.id+'" data-action="day-date" value="'+esc(d.date)+'"><button type="button" class="'+(armed===dk?"danger":"ghost")+'" data-action="del-day" data-day="'+d.id+'">'+(armed===dk?"Wirklich ganzen Spieltag löschen?":"Spieltag löschen")+"</button></div>";}return h+"</article>";}
+function dayHtml(d){var h='<article class="day"><div class="day-head"><b>'+esc(fmtDate(d.date))+"</b><span>"+esc(relDay(d.date))+"</span></div>";if(!d.matches.length)h+='<p class="preview">Noch kein Spiel angesetzt.</p>';d.matches.forEach(function(m,i){h+=matchHtml(d,m,i);});var sug=suggestPairing(days);h+='<div class="acts day-edit"><select id="np-'+d.id+'" aria-label="Paarung für das neue Spiel">';for(var p=0;p<3;p++)h+='<option value="'+p+'"'+(p===sug?" selected":"")+">"+esc(teamName(p,0)+" gegen "+teamName(p,1))+"</option>";h+='</select><button type="button" class="ghost" data-action="add-match" data-day="'+d.id+'">Spiel hinzufügen</button><button type="button" class="ghost" data-action="toggle-edit" data-day="'+d.id+'">'+(editDay===d.id?"Fertig":"Spieltag ändern")+"</button>"+(openDays[d.id]?'<button type="button" class="ghost" data-action="close-day" data-day="'+d.id+'">Zuklappen</button>':"")+"</div>";if(editDay===d.id){var dk="d|"+d.id;h+='<div class="acts"><label for="dd-'+d.id+'">Datum</label><input type="date" id="dd-'+d.id+'" data-day="'+d.id+'" data-action="day-date" value="'+esc(d.date)+'"><button type="button" class="'+(armed===dk?"danger":"ghost")+'" data-action="del-day" data-day="'+d.id+'">'+(armed===dk?"Wirklich ganzen Spieltag löschen?":"Spieltag löschen")+"</button></div>";}return h+"</article>";}
 
-function compactHtml(d){var h='<article class="day compact"><div class="day-head"><b>'+esc(fmtDate(d.date))+"</b><span>"+esc(relDay(d.date))+"</span></div>";if(!d.matches.length)h+='<p class="preview">Noch kein Spiel angesetzt.</p>';d.matches.forEach(function(m){h+='<div class="line">'+teamHtml(m.pairing,0)+'<span style="margin:0 8px;color:var(--muted)">gegen</span>'+teamHtml(m.pairing,1)+"</div>";});return h+'<button type="button" class="ghost" data-action="open-day" data-day="'+d.id+'">Öffnen</button></article>';}
+function compactHtml(d){var h='<article class="day compact"><div class="day-head"><b>'+esc(fmtDate(d.date))+"</b><span>"+esc(relDay(d.date))+"</span></div>";if(!d.matches.length)h+='<p class="preview">Noch kein Spiel angesetzt.</p>';d.matches.forEach(function(m){if(!m.done){h+='<div class="line">'+teamHtml(m.pairing,0)+'<span style="margin:0 8px;color:var(--muted)">gegen</span>'+teamHtml(m.pairing,1)+"</div>";return;}var r=matchResult(m.sets);h+='<div class="score">';[0,1].forEach(function(side){var win=r.outcome===(side===0?"A":"B");h+='<span class="team'+(win?" win":"")+'">'+teamHtml(m.pairing,side)+"</span>";for(var i=0;i<3;i++){var v=side===0?m.sets[i].a:m.sets[i].b;h+='<span class="g num'+(v===null?" off":"")+'">'+(v===null?"–":v)+"</span>";}h+='<span class="p num'+(win?" win":"")+'">+'+(r.outcome==="D"?1:(win?3:0))+"</span>";});h+="</div>";});return h+'<button type="button" class="ghost" data-action="open-day" data-day="'+d.id+'">Öffnen</button></article>';}
 function hasDraft(d){return d.matches.some(function(m){return !!drafts[d.id+"|"+m.id];});}
 function planInfo(){var st=$("plan-start").value,n=+$("plan-count").value;if(!isIso(st)){$("plan-info").textContent="Wähle das Datum des ersten Spieltags.";return null;}var have={};days.forEach(function(d){have[d.date]=1;});var fresh=0;for(var k=0;k<n;k++){if(!have[addDays(st,14*k)])fresh++;}var end=addDays(st,14*(n-1));$("plan-info").textContent=n+" Spieltage vom "+fmtDate(st,true)+" bis "+fmtDate(end,true)+". "+(fresh===n?"":(n-fresh)+" davon gibt es schon, ")+fresh+(fresh===1?" wird":" werden")+" neu angelegt. Das Saisonende wird auf den letzten Spieltag gesetzt.";return {start:st,n:n,end:end,fresh:fresh};}
-function renderDays(){var up=days.filter(function(d){return !isPlayed(d);}).sort(byDateAsc);var pl=days.filter(isPlayed).sort(function(a,b){return b.date.localeCompare(a.date);});var h="";if(!days.length)h='<p class="empty">'+(loaded?"Noch kein Spieltag geplant. Lege unten den ersten an.":"Spieltage werden geladen …")+"</p>";if(up.length)h+="<h3>Anstehend</h3>"+up.map(function(d,i){return (i===0||openDays[d.id]||editDay===d.id||hasDraft(d))?dayHtml(d):compactHtml(d);}).join("");if(pl.length)h+="<h3>Gespielt</h3>"+pl.map(dayHtml).join("");$("days").innerHTML=h;if(!newDateDirty){var max="";days.forEach(function(d){if(d.date>max)max=d.date;});$("new-date").value=max?addDays(max,14):"2026-12-15";}if(!planDirty){var min="";days.forEach(function(d){if(d.date&&(!min||d.date<min))min=d.date;});$("plan-start").value=min||"2026-12-15";}var pb=$("plan-btn");pb.textContent=armed==="plan"?"Wirklich anlegen?":"Spielplan erstellen";pb.className=armed==="plan"?"danger":"";planInfo();}
+function renderDays(){var up=days.filter(function(d){return !isPlayed(d);}).sort(byDateAsc);var pl=days.filter(isPlayed).sort(function(a,b){return b.date.localeCompare(a.date);});var h="";if(!days.length)h='<p class="empty">'+(loaded?"Noch kein Spieltag geplant. Lege unten den ersten an.":"Spieltage werden geladen …")+"</p>";if(up.length)h+="<h3>Anstehend</h3>"+up.map(function(d,i){return (i===0||openDays[d.id]||editDay===d.id||hasDraft(d))?dayHtml(d):compactHtml(d);}).join("");if(pl.length)h+="<h3>Gespielt</h3>"+pl.map(function(d){return (openDays[d.id]||editDay===d.id)?dayHtml(d):compactHtml(d);}).join("");$("days").innerHTML=h;if(!newDateDirty){var max="";days.forEach(function(d){if(d.date>max)max=d.date;});$("new-date").value=max?addDays(max,14):"2026-12-15";}if(!planDirty){var min="";days.forEach(function(d){if(d.date&&(!min||d.date<min))min=d.date;});$("plan-start").value=min||"2026-12-15";}var pb=$("plan-btn");pb.textContent=armed==="plan"?"Wirklich anlegen?":"Spielplan erstellen";pb.className=armed==="plan"?"danger":"";planInfo();}
 
 function renderCfg(){for(var k=0;k<4;k++){$("pa-"+k).innerHTML=avatarHtml(k,"lg");$("pd-"+k).hidden=!photos[k];}if(cfgDirty)return;for(var i=0;i<4;i++)$("pn-"+i).value=config.players[i];$("end-date").value=isIso(config.endDate)?config.endDate:"";}
 function renderAll(){var el=document.activeElement,id=el&&el.id,s=null,e=null;try{s=el.selectionStart;e=el.selectionEnd;}catch(x){}renderTable();renderNext();renderDays();renderCfg();if(id){var n=$(id);if(n&&n!==document.activeElement){try{n.focus({preventScroll:true});if(s!==null&&n.setSelectionRange)n.setSelectionRange(s,e);}catch(x){}}}}
@@ -307,6 +335,7 @@ if(act==="save-config"){var names=[];for(var i=0;i<4;i++)names.push(($("pn-"+i).
 if(act==="del-photo"){write("/photos/p"+(+btn.dataset.i),null);return;}
 if(act==="add-day"){var date=$("new-date").value;if(!isIso(date)){setStatus("Bitte zuerst ein Datum wählen.","err");return;}newDateDirty=false;saveDay({id:newId("d"),date:date,matches:[newMatch(suggestPairing(days))]});return;}
 if(act==="open-day"){openDays[btn.dataset.day]=true;renderAll();return;}
+if(act==="close-day"){delete openDays[btn.dataset.day];if(editDay===btn.dataset.day)editDay=null;renderAll();return;}
 if(act==="plan"){var pi=planInfo();if(!pi){setStatus("Bitte zuerst das Datum des ersten Spieltags wählen.","err");return;}if(prevArmed!=="plan"){armed="plan";renderAll();return;}var cnt=[0,0,0],have={};days.forEach(function(x){have[x.date]=1;x.matches.forEach(function(mm){cnt[mm.pairing]++;});});for(var q=0;q<pi.n;q++){var dt=addDays(pi.start,14*q);if(have[dt])continue;var best=0;for(var z=1;z<3;z++){if(cnt[z]<cnt[best])best=z;}cnt[best]++;var nm=newMatch(best);nm.id=nm.id+q;saveDay({id:newId("d")+q,date:dt,matches:[nm]});}var cb={players:config.players.slice()};cb.endDate=(isIso(config.endDate)&&config.endDate>pi.end)?config.endDate:pi.end;cfgDirty=false;planDirty=false;write("/config",cb);return;}
 if(act==="toggle-edit"){editDay=editDay===btn.dataset.day?null:btn.dataset.day;renderAll();return;}
 if(act==="add-match"){d=findDay(btn.dataset.day);if(!d)return;var sel=$("np-"+d.id);b=cloneDay(d);b.matches.push(newMatch(sel?+sel.value:suggestPairing(days)));saveDay(b);return;}
@@ -317,6 +346,11 @@ if(act==="reopen-match"){bm.done=false;saveDay(b);return;}
 if(act==="del-match"){if(prevArmed!=="m|"+btn.dataset.key){armed="m|"+btn.dataset.key;renderAll();return;}b.matches=b.matches.filter(function(x){return x.id!==m.id;});delete drafts[btn.dataset.key];saveDay(b);return;}
 });
 
+var VIEWS=["rangliste","spieltage","spieler","regeln"];
+function showView(){var v=location.hash.slice(1);if(VIEWS.indexOf(v)<0)v="rangliste";if(document.body.getAttribute("data-view")!==v)window.scrollTo(0,0);document.body.setAttribute("data-view",v);var links=document.querySelectorAll(".tabs a");for(var i=0;i<links.length;i++){if(links[i].getAttribute("data-tab")===v)links[i].setAttribute("aria-current","page");else links[i].removeAttribute("aria-current");}}
+window.addEventListener("hashchange",showView);
+document.addEventListener("click",function(ev){var g=ev.target.closest&&ev.target.closest("button[data-go]");if(g)location.hash=g.getAttribute("data-go");});
+showView();
 refresh();
 if(REMOTE)startRemote();else startLocal();
 </script>
