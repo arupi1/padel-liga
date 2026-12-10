@@ -82,6 +82,9 @@ input,select{font:500 16px/1.2 var(--body);color:var(--ink);background:var(--sur
 img.bdg{background:none;box-shadow:0 0 0 1px var(--line)}
 .bdg.lg{width:64px;height:64px}
 @media (max-width:440px){.bdg:not(.lg){width:38px;height:38px}.endc{gap:8px}}
+#bgimg{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+body.hasbg::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--bg);opacity:.72}
+.bgthumb{width:96px;height:64px;border-radius:8px;object-fit:cover;background:var(--bg);box-shadow:0 0 0 1px var(--line);display:block;flex:none}
 .banner{margin:0 0 12px;padding:12px 14px;border-left:4px solid var(--bad);background:var(--bad-soft);border-radius:4px;font-weight:600}
 
 .days{display:flex;flex-direction:column;gap:14px}
@@ -160,6 +163,7 @@ button.wide{width:100%;padding:14px}
 </style>
 </head>
 <body data-view="rangliste">
+<img id="bgimg" alt="" hidden>
 <div class="wrap">
 <p id="mode">Testmodus: Die Resultate werden nur auf diesem Gerät gespeichert. Sobald in der Datei die Firebase-Adresse eingetragen ist, sehen alle denselben Stand.</p>
 
@@ -253,6 +257,16 @@ button.wide{width:100%;padding:14px}
     </div>
   </div>
   <div class="panel">
+    <h3>Hintergrundbild</h3>
+    <p class="preview" style="margin:0 0 14px">Liegt hinter allen Bereichen. Die Seite legt einen Schleier darüber, damit die Schrift lesbar bleibt.</p>
+    <div class="player">
+      <span id="pa-bg"><span class="bgthumb"></span></span>
+      <div class="pf">
+        <div class="pbtn"><input type="file" id="pf-bg" class="vh" accept="image/*"><label class="filebtn" for="pf-bg">Bild wählen</label><button type="button" class="ghost" id="pd-bg" data-action="del-bg" hidden>Bild entfernen</button></div>
+      </div>
+    </div>
+  </div>
+  <div class="panel">
     <h3>Saison</h3>
     <div class="end">
       <label for="end-date">Saisonende (optional)<input type="date" id="end-date"></label>
@@ -302,6 +316,8 @@ function setPath(tree,path,data,merge){var parts=String(path||"/").split("/").fi
 var REMOTE=typeof DB_URL==="string"&&/^https:\/\//.test(DB_URL);
 var BASE=REMOTE?DB_URL.replace(/\/+$/,"")+"/padel/"+encodeURIComponent(LIGA):"";
 var LOCAL_KEY="padel-liga-testmodus";
+var BG_BASE=REMOTE?DB_URL.replace(/\/+$/,"")+"/padel/"+encodeURIComponent(LIGA+"-bg"):"";
+var BG_CACHE="padel-liga-hintergrund",bgv=null;
 var tree={},config={players:DEFAULT_PLAYERS.slice(),endDate:""},photos=[null,null,null,null],extra={best:null,last:null},days=[],drafts={},armed=null,editDay=null,cfgDirty=false,newDateDirty=false,planDirty=false,openDays={},loaded=false,statusTimer=null,chains={},pending=0,es=null,pollTimer=null,lastJson="";
 var $=function(id){return document.getElementById(id);};
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
@@ -319,7 +335,11 @@ function badgeHtml(kind,cls){var c="bdg "+kind+(cls?" "+cls:"");if(extra[kind])r
 function photoKey(v){return /^[0-3]$/.test(v)?"p"+v:((v==="best"||v==="last")?v:null);}
 function teamHtml(pairing,side){var t=(PAIRINGS[pairing]||PAIRINGS[0])[side];return '<span class="tm"><span class="pl">'+avatarHtml(t[0],"sm")+'<span class="pn">'+esc(config.players[t[0]])+'</span></span><span class="pl">'+avatarHtml(t[1],"sm")+'<span class="pn">'+esc(config.players[t[1]])+"</span></span></span>";}
 function fileToAvatar(file){return new Promise(function(res,rej){var url=URL.createObjectURL(file),img=new Image();img.onload=function(){try{var w=img.naturalWidth,h=img.naturalHeight,s=Math.min(w,h),c=document.createElement("canvas");c.width=c.height=160;c.getContext("2d").drawImage(img,(w-s)/2,(h-s)/2,s,s,0,0,160,160);URL.revokeObjectURL(url);res(c.toDataURL("image/jpeg",0.82));}catch(e){rej(e);}};img.onerror=function(){URL.revokeObjectURL(url);rej(new Error("bild"));};img.src=url;});}
-function derive(){var t=(tree&&typeof tree==="object")?tree:{};var c=(t.config&&typeof t.config==="object")?t.config:{};config={players:normPlayers(c.players),endDate:isIso(c.endDate)?c.endDate:""};var ph=(t.photos&&typeof t.photos==="object")?t.photos:{};photos=[0,1,2,3].map(function(i){return validPhoto(ph["p"+i]);});extra={best:validPhoto(ph.best),last:validPhoto(ph.last)};var ds=(t.days&&typeof t.days==="object")?t.days:{};days=Object.keys(ds).filter(function(k){return ID_RE.test(k);}).map(function(k){return normDay(k,ds[k]);});}
+function validBg(v){return (typeof v==="string"&&v.length<1400000&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(v))?v:null;}
+function showBg(url){var el=$("bgimg");if(url){el.src=url;el.hidden=false;document.body.classList.add("hasbg");$("pa-bg").innerHTML='<img class="bgthumb" src="'+url+'" alt="">';}else{el.removeAttribute("src");el.hidden=true;document.body.classList.remove("hasbg");$("pa-bg").innerHTML='<span class="bgthumb"></span>';}$("pd-bg").hidden=!url;}
+function syncBg(){var v=(tree&&typeof tree.bgv==="number")?tree.bgv:null;if(v===bgv)return;bgv=v;if(v===null){showBg(null);try{localStorage.removeItem(BG_CACHE);}catch(e){}return;}var cached=null;try{var c=JSON.parse(localStorage.getItem(BG_CACHE)||"null");if(c&&c.v===v)cached=validBg(c.img);}catch(e){}if(cached){showBg(cached);return;}if(!REMOTE){showBg(null);return;}fetch(BG_BASE+"/img.json",{cache:"no-store"}).then(function(r){return r.ok?r.json():null;}).then(function(d){var img=validBg(d);if(bgv!==v)return;showBg(img);if(img){try{localStorage.setItem(BG_CACHE,JSON.stringify({v:v,img:img}));}catch(e){}}}).catch(function(){});}
+function fileToBg(file){return new Promise(function(res,rej){var url=URL.createObjectURL(file),img=new Image();img.onload=function(){try{var w=img.naturalWidth,h=img.naturalHeight,k=Math.min(1,1400/Math.max(w,h)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);res(c.toDataURL("image/jpeg",0.72));}catch(e){rej(e);}};img.onerror=function(){URL.revokeObjectURL(url);rej(new Error("bild"));};img.src=url;});}
+function derive(){var t=(tree&&typeof tree==="object")?tree:{};var c=(t.config&&typeof t.config==="object")?t.config:{};config={players:normPlayers(c.players),endDate:isIso(c.endDate)?c.endDate:""};var ph=(t.photos&&typeof t.photos==="object")?t.photos:{};photos=[0,1,2,3].map(function(i){return validPhoto(ph["p"+i]);});extra={best:validPhoto(ph.best),last:validPhoto(ph.last)};var ds=(t.days&&typeof t.days==="object")?t.days:{};days=Object.keys(ds).filter(function(k){return ID_RE.test(k);}).map(function(k){return normDay(k,ds[k]);});syncBg();}
 
 function draftSets(key,m){var d=drafts[key];if(!d)return m.sets;return d.map(function(s){var a=s.a===""?null:parseInt(s.a,10),b=s.b===""?null:parseInt(s.b,10);return {a:numOrNull(a),b:numOrNull(b)};});}
 function previewText(pairing,sets){var r=matchResult(sets);if(!r.any)return "Games pro Satz eintragen, dann speichern.";var t;if(r.outcome==="D")t="Unentschieden bei "+r.sa+":"+r.sb+" Sätzen, je 1 Punkt für alle.";else{var side=r.outcome==="A"?0:1;t="Sieg für "+teamName(pairing,side)+" mit "+Math.max(r.sa,r.sb)+":"+Math.min(r.sa,r.sb)+" Sätzen, je 3 Punkte.";}if(r.open)t+=" "+(r.open===1?"Ein Satz ist":r.open+" Sätze sind")+" nicht fertig und "+(r.open===1?"zählt":"zählen")+" nicht als Satz.";return t;}
@@ -370,10 +390,12 @@ function splitKey(key){var i=key.indexOf("|");return [key.slice(0,i),key.slice(i
 
 document.addEventListener("input",function(ev){var t=ev.target;if(t.dataset&&t.dataset.key&&t.dataset.set!==undefined){var key=t.dataset.key,k=splitKey(key),d=findDay(k[0]);if(!d)return;var m=d.matches.filter(function(x){return x.id===k[1];})[0];if(!m)return;if(!drafts[key])drafts[key]=m.sets.map(function(s){return {a:s.a===null?"":String(s.a),b:s.b===null?"":String(s.b)};});var v=t.value.replace(/\D/g,"").slice(0,2);if(v!==t.value)t.value=v;drafts[key][+t.dataset.set][t.dataset.side==="0"?"a":"b"]=v;var pv=$("pv-"+k[0]+"-"+k[1]);if(pv)pv.textContent=previewText(m.pairing,draftSets(key,m));return;}if(t.id==="new-date"){newDateDirty=true;return;}if(t.id==="plan-start"||t.id==="plan-count"){planDirty=true;planInfo();return;}if(/^pn-\d$/.test(t.id)||t.id==="end-date")cfgDirty=true;});
 
-document.addEventListener("change",function(ev){var t=ev.target;if(t.id==="plan-start"||t.id==="plan-count"){planDirty=true;planInfo();return;}if(t.dataset&&t.dataset.photo!==undefined){var f=t.files&&t.files[0],pi=photoKey(t.dataset.photo);t.value="";if(!f||!pi)return;if(!loaded){setStatus("Die Liga wird noch geladen.","err");return;}fileToAvatar(f).then(function(url){if(!validPhoto(url))throw new Error("bild");write("/photos/"+pi,url);},function(){setStatus("Dieses Bild konnte nicht gelesen werden. Versuche ein JPG oder PNG.","err");}).catch(function(){setStatus("Dieses Bild konnte nicht gelesen werden. Versuche ein JPG oder PNG.","err");});return;}if(t.dataset&&t.dataset.action==="day-date"){var d=findDay(t.dataset.day);if(!d||!isIso(t.value)||t.value===d.date)return;var b=cloneDay(d);b.date=t.value;saveDay(b);}});
+document.addEventListener("change",function(ev){var t=ev.target;if(t.id==="plan-start"||t.id==="plan-count"){planDirty=true;planInfo();return;}if(t.id==="pf-bg"){var bf=t.files&&t.files[0];t.value="";if(!bf)return;if(!loaded){setStatus("Die Liga wird noch geladen.","err");return;}setStatus("Hintergrund wird gespeichert …",null,true);fileToBg(bf).then(function(url){if(!validBg(url))throw new Error("bild");var v=Date.now();try{localStorage.setItem(BG_CACHE,JSON.stringify({v:v,img:url}));}catch(e){}var pr=REMOTE?fetch(BG_BASE+"/img.json",{method:"PUT",body:JSON.stringify(url)}).then(function(r){if(!r.ok)throw httpError(r);}):Promise.resolve();return pr.then(function(){write("/bgv",v);});}).catch(function(e){setStatus(e&&e.status?"Hintergrund nicht gespeichert. "+explain(e):"Dieses Bild konnte nicht gelesen werden. Versuche ein JPG oder PNG.","err",true);});return;}
+if(t.dataset&&t.dataset.photo!==undefined){var f=t.files&&t.files[0],pi=photoKey(t.dataset.photo);t.value="";if(!f||!pi)return;if(!loaded){setStatus("Die Liga wird noch geladen.","err");return;}fileToAvatar(f).then(function(url){if(!validPhoto(url))throw new Error("bild");write("/photos/"+pi,url);},function(){setStatus("Dieses Bild konnte nicht gelesen werden. Versuche ein JPG oder PNG.","err");}).catch(function(){setStatus("Dieses Bild konnte nicht gelesen werden. Versuche ein JPG oder PNG.","err");});return;}if(t.dataset&&t.dataset.action==="day-date"){var d=findDay(t.dataset.day);if(!d||!isIso(t.value)||t.value===d.date)return;var b=cloneDay(d);b.date=t.value;saveDay(b);}});
 
 document.addEventListener("click",function(ev){var btn=ev.target.closest&&ev.target.closest("button[data-action]");if(!btn)return;var act=btn.dataset.action,prevArmed=armed;armed=null;if(!loaded){setStatus("Die Liga wird noch geladen.","err");return;}var d,m,k,b;
 if(act==="save-config"){var names=[];for(var i=0;i<4;i++)names.push(($("pn-"+i).value||"").trim().slice(0,24)||DEFAULT_PLAYERS[i]);var body={players:names};if(isIso($("end-date").value))body.endDate=$("end-date").value;cfgDirty=false;write("/config",body);return;}
+if(act==="del-bg"){write("/bgv",null);if(REMOTE)fetch(BG_BASE+"/img.json",{method:"DELETE"}).catch(function(){});return;}
 if(act==="del-photo"){var pk=photoKey(btn.dataset.i);if(pk)write("/photos/"+pk,null);return;}
 if(act==="add-day"){var date=$("new-date").value;if(!isIso(date)){setStatus("Bitte zuerst ein Datum wählen.","err");return;}newDateDirty=false;saveDay({id:newId("d"),date:date,matches:[newMatch(suggestPairing(days))]});return;}
 if(act==="open-day"){openDays[btn.dataset.day]=true;renderAll();return;}
