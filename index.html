@@ -94,6 +94,14 @@ input,select{font:500 16px/1.2 var(--body);color:var(--ink);background:var(--sur
 .acts label{font-size:14px;color:var(--muted)}
 .day-edit{border-top:1px dashed var(--line);padding-top:12px}
 .empty{background:var(--surface);border:1px dashed var(--line);border-radius:8px;padding:18px;color:var(--muted);margin:0}
+.day.compact{gap:10px;padding:12px 16px}
+.day.compact .line{display:flex;align-items:center;font-size:15px;min-width:0}
+.day.compact .day-head b{font-size:20px}
+.day.compact button{align-self:flex-start;font-size:14px;padding:8px 12px}
+.plan{margin-top:14px;border:1px solid var(--line);border-radius:8px;padding:16px;background:var(--surface)}
+.plan h3{font-size:20px;margin-bottom:6px}
+.plan .fields{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:12px}
+.plan label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted);flex:1 1 9rem}
 .newday{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:14px}
 .newday label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--muted);flex:1 1 10rem}
 
@@ -138,7 +146,17 @@ input,select{font:500 16px/1.2 var(--body);color:var(--ink);background:var(--sur
   <div class="days" id="days"><p class="empty">Spieltage werden geladen …</p></div>
   <div class="newday">
     <label for="new-date">Neuer Spieltag am<input type="date" id="new-date"></label>
-    <button type="button" data-action="add-day">Spieltag hinzufügen</button>
+    <button type="button" class="ghost" data-action="add-day">Spieltag hinzufügen</button>
+  </div>
+  <div class="plan">
+    <h3>Saison planen</h3>
+    <p class="preview">Legt die Spieltage im Abstand von zwei Wochen an und wechselt die Paarungen reihum. Jedes Datum lässt sich danach einzeln ändern.</p>
+    <div class="fields">
+      <label for="plan-start">Erster Spieltag<input type="date" id="plan-start"></label>
+      <label for="plan-count">Anzahl Spieltage<select id="plan-count"><option value="3">3 (jede Paarung 1-mal)</option><option value="6">6 (jede Paarung 2-mal)</option><option value="9" selected>9 (jede Paarung 3-mal)</option><option value="12">12 (jede Paarung 4-mal)</option></select></label>
+      <button type="button" id="plan-btn" data-action="plan">Spielplan erstellen</button>
+    </div>
+    <p class="preview" id="plan-info" style="margin-top:10px"></p>
   </div>
 </section>
 
@@ -218,7 +236,7 @@ function setPath(tree,path,data,merge){var parts=String(path||"/").split("/").fi
 var REMOTE=typeof DB_URL==="string"&&/^https:\/\//.test(DB_URL);
 var BASE=REMOTE?DB_URL.replace(/\/+$/,"")+"/padel/"+encodeURIComponent(LIGA):"";
 var LOCAL_KEY="padel-liga-testmodus";
-var tree={},config={players:DEFAULT_PLAYERS.slice(),endDate:""},photos=[null,null,null,null],days=[],drafts={},armed=null,editDay=null,cfgDirty=false,newDateDirty=false,loaded=false,statusTimer=null,chains={},pending=0,es=null,pollTimer=null,lastJson="";
+var tree={},config={players:DEFAULT_PLAYERS.slice(),endDate:""},photos=[null,null,null,null],days=[],drafts={},armed=null,editDay=null,cfgDirty=false,newDateDirty=false,planDirty=false,openDays={},loaded=false,statusTimer=null,chains={},pending=0,es=null,pollTimer=null,lastJson="";
 var $=function(id){return document.getElementById(id);};
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function todayIso(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
@@ -245,7 +263,10 @@ function matchHtml(d,m,idx){var key=d.id+"|"+m.id,sets=draftSets(key,m),r=matchR
 
 function dayHtml(d){var h='<article class="day"><div class="day-head"><b>'+esc(fmtDate(d.date))+"</b><span>"+esc(relDay(d.date))+"</span></div>";if(!d.matches.length)h+='<p class="preview">Noch kein Spiel angesetzt.</p>';d.matches.forEach(function(m,i){h+=matchHtml(d,m,i);});var sug=suggestPairing(days);h+='<div class="acts day-edit"><select id="np-'+d.id+'" aria-label="Paarung für das neue Spiel">';for(var p=0;p<3;p++)h+='<option value="'+p+'"'+(p===sug?" selected":"")+">"+esc(teamName(p,0)+" gegen "+teamName(p,1))+"</option>";h+='</select><button type="button" class="ghost" data-action="add-match" data-day="'+d.id+'">Spiel hinzufügen</button><button type="button" class="ghost" data-action="toggle-edit" data-day="'+d.id+'">'+(editDay===d.id?"Fertig":"Spieltag ändern")+"</button></div>";if(editDay===d.id){var dk="d|"+d.id;h+='<div class="acts"><label for="dd-'+d.id+'">Datum</label><input type="date" id="dd-'+d.id+'" data-day="'+d.id+'" data-action="day-date" value="'+esc(d.date)+'"><button type="button" class="'+(armed===dk?"danger":"ghost")+'" data-action="del-day" data-day="'+d.id+'">'+(armed===dk?"Wirklich ganzen Spieltag löschen?":"Spieltag löschen")+"</button></div>";}return h+"</article>";}
 
-function renderDays(){var up=days.filter(function(d){return !isPlayed(d);}).sort(byDateAsc);var pl=days.filter(isPlayed).sort(function(a,b){return b.date.localeCompare(a.date);});var h="";if(!days.length)h='<p class="empty">'+(loaded?"Noch kein Spieltag geplant. Lege unten den ersten an.":"Spieltage werden geladen …")+"</p>";if(up.length)h+="<h3>Anstehend</h3>"+up.map(dayHtml).join("");if(pl.length)h+="<h3>Gespielt</h3>"+pl.map(dayHtml).join("");$("days").innerHTML=h;if(!newDateDirty){var max="";days.forEach(function(d){if(d.date>max)max=d.date;});$("new-date").value=max?addDays(max,14):"2026-12-15";}}
+function compactHtml(d){var h='<article class="day compact"><div class="day-head"><b>'+esc(fmtDate(d.date))+"</b><span>"+esc(relDay(d.date))+"</span></div>";if(!d.matches.length)h+='<p class="preview">Noch kein Spiel angesetzt.</p>';d.matches.forEach(function(m){h+='<div class="line">'+teamHtml(m.pairing,0)+'<span style="margin:0 8px;color:var(--muted)">gegen</span>'+teamHtml(m.pairing,1)+"</div>";});return h+'<button type="button" class="ghost" data-action="open-day" data-day="'+d.id+'">Öffnen</button></article>';}
+function hasDraft(d){return d.matches.some(function(m){return !!drafts[d.id+"|"+m.id];});}
+function planInfo(){var st=$("plan-start").value,n=+$("plan-count").value;if(!isIso(st)){$("plan-info").textContent="Wähle das Datum des ersten Spieltags.";return null;}var have={};days.forEach(function(d){have[d.date]=1;});var fresh=0;for(var k=0;k<n;k++){if(!have[addDays(st,14*k)])fresh++;}var end=addDays(st,14*(n-1));$("plan-info").textContent=n+" Spieltage vom "+fmtDate(st,true)+" bis "+fmtDate(end,true)+". "+(fresh===n?"":(n-fresh)+" davon gibt es schon, ")+fresh+(fresh===1?" wird":" werden")+" neu angelegt. Das Saisonende wird auf den letzten Spieltag gesetzt.";return {start:st,n:n,end:end,fresh:fresh};}
+function renderDays(){var up=days.filter(function(d){return !isPlayed(d);}).sort(byDateAsc);var pl=days.filter(isPlayed).sort(function(a,b){return b.date.localeCompare(a.date);});var h="";if(!days.length)h='<p class="empty">'+(loaded?"Noch kein Spieltag geplant. Lege unten den ersten an.":"Spieltage werden geladen …")+"</p>";if(up.length)h+="<h3>Anstehend</h3>"+up.map(function(d,i){return (i===0||openDays[d.id]||editDay===d.id||hasDraft(d))?dayHtml(d):compactHtml(d);}).join("");if(pl.length)h+="<h3>Gespielt</h3>"+pl.map(dayHtml).join("");$("days").innerHTML=h;if(!newDateDirty){var max="";days.forEach(function(d){if(d.date>max)max=d.date;});$("new-date").value=max?addDays(max,14):"2026-12-15";}if(!planDirty){var min="";days.forEach(function(d){if(d.date&&(!min||d.date<min))min=d.date;});$("plan-start").value=min||"2026-12-15";}var pb=$("plan-btn");pb.textContent=armed==="plan"?"Wirklich anlegen?":"Spielplan erstellen";pb.className=armed==="plan"?"danger":"";planInfo();}
 
 function renderCfg(){for(var k=0;k<4;k++){$("pa-"+k).innerHTML=avatarHtml(k,"lg");$("pd-"+k).hidden=!photos[k];}if(cfgDirty)return;for(var i=0;i<4;i++)$("pn-"+i).value=config.players[i];$("end-date").value=isIso(config.endDate)?config.endDate:"";}
 function renderAll(){var el=document.activeElement,id=el&&el.id,s=null,e=null;try{s=el.selectionStart;e=el.selectionEnd;}catch(x){}renderTable();renderNext();renderDays();renderCfg();if(id){var n=$(id);if(n&&n!==document.activeElement){try{n.focus({preventScroll:true});if(s!==null&&n.setSelectionRange)n.setSelectionRange(s,e);}catch(x){}}}}
@@ -277,14 +298,16 @@ function newId(prefix){return prefix+Date.now().toString(36)+Math.floor(Math.ran
 function newMatch(pairing){return {id:newId("m"),pairing:pairing,done:false,t:Date.now(),sets:parseSets("")};}
 function splitKey(key){var i=key.indexOf("|");return [key.slice(0,i),key.slice(i+1)];}
 
-document.addEventListener("input",function(ev){var t=ev.target;if(t.dataset&&t.dataset.key&&t.dataset.set!==undefined){var key=t.dataset.key,k=splitKey(key),d=findDay(k[0]);if(!d)return;var m=d.matches.filter(function(x){return x.id===k[1];})[0];if(!m)return;if(!drafts[key])drafts[key]=m.sets.map(function(s){return {a:s.a===null?"":String(s.a),b:s.b===null?"":String(s.b)};});var v=t.value.replace(/\D/g,"").slice(0,2);if(v!==t.value)t.value=v;drafts[key][+t.dataset.set][t.dataset.side==="0"?"a":"b"]=v;var pv=$("pv-"+k[0]+"-"+k[1]);if(pv)pv.textContent=previewText(m.pairing,draftSets(key,m));return;}if(t.id==="new-date"){newDateDirty=true;return;}if(/^pn-\d$/.test(t.id)||t.id==="end-date")cfgDirty=true;});
+document.addEventListener("input",function(ev){var t=ev.target;if(t.dataset&&t.dataset.key&&t.dataset.set!==undefined){var key=t.dataset.key,k=splitKey(key),d=findDay(k[0]);if(!d)return;var m=d.matches.filter(function(x){return x.id===k[1];})[0];if(!m)return;if(!drafts[key])drafts[key]=m.sets.map(function(s){return {a:s.a===null?"":String(s.a),b:s.b===null?"":String(s.b)};});var v=t.value.replace(/\D/g,"").slice(0,2);if(v!==t.value)t.value=v;drafts[key][+t.dataset.set][t.dataset.side==="0"?"a":"b"]=v;var pv=$("pv-"+k[0]+"-"+k[1]);if(pv)pv.textContent=previewText(m.pairing,draftSets(key,m));return;}if(t.id==="new-date"){newDateDirty=true;return;}if(t.id==="plan-start"||t.id==="plan-count"){planDirty=true;planInfo();return;}if(/^pn-\d$/.test(t.id)||t.id==="end-date")cfgDirty=true;});
 
-document.addEventListener("change",function(ev){var t=ev.target;if(t.dataset&&t.dataset.photo!==undefined){var f=t.files&&t.files[0],pi=+t.dataset.photo;t.value="";if(!f)return;if(!loaded){setStatus("Die Liga wird noch geladen.","err");return;}fileToAvatar(f).then(function(url){if(!validPhoto(url))throw new Error("bild");write("/photos/p"+pi,url);},function(){setStatus("Dieses Bild konnte nicht gelesen werden. Versuche ein JPG oder PNG.","err");}).catch(function(){setStatus("Dieses Bild konnte nicht gelesen werden. Versuche ein JPG oder PNG.","err");});return;}if(t.dataset&&t.dataset.action==="day-date"){var d=findDay(t.dataset.day);if(!d||!isIso(t.value)||t.value===d.date)return;var b=cloneDay(d);b.date=t.value;saveDay(b);}});
+document.addEventListener("change",function(ev){var t=ev.target;if(t.id==="plan-start"||t.id==="plan-count"){planDirty=true;planInfo();return;}if(t.dataset&&t.dataset.photo!==undefined){var f=t.files&&t.files[0],pi=+t.dataset.photo;t.value="";if(!f)return;if(!loaded){setStatus("Die Liga wird noch geladen.","err");return;}fileToAvatar(f).then(function(url){if(!validPhoto(url))throw new Error("bild");write("/photos/p"+pi,url);},function(){setStatus("Dieses Bild konnte nicht gelesen werden. Versuche ein JPG oder PNG.","err");}).catch(function(){setStatus("Dieses Bild konnte nicht gelesen werden. Versuche ein JPG oder PNG.","err");});return;}if(t.dataset&&t.dataset.action==="day-date"){var d=findDay(t.dataset.day);if(!d||!isIso(t.value)||t.value===d.date)return;var b=cloneDay(d);b.date=t.value;saveDay(b);}});
 
 document.addEventListener("click",function(ev){var btn=ev.target.closest&&ev.target.closest("button[data-action]");if(!btn)return;var act=btn.dataset.action,prevArmed=armed;armed=null;if(!loaded){setStatus("Die Liga wird noch geladen.","err");return;}var d,m,k,b;
 if(act==="save-config"){var names=[];for(var i=0;i<4;i++)names.push(($("pn-"+i).value||"").trim().slice(0,24)||DEFAULT_PLAYERS[i]);var body={players:names};if(isIso($("end-date").value))body.endDate=$("end-date").value;cfgDirty=false;write("/config",body);return;}
 if(act==="del-photo"){write("/photos/p"+(+btn.dataset.i),null);return;}
 if(act==="add-day"){var date=$("new-date").value;if(!isIso(date)){setStatus("Bitte zuerst ein Datum wählen.","err");return;}newDateDirty=false;saveDay({id:newId("d"),date:date,matches:[newMatch(suggestPairing(days))]});return;}
+if(act==="open-day"){openDays[btn.dataset.day]=true;renderAll();return;}
+if(act==="plan"){var pi=planInfo();if(!pi){setStatus("Bitte zuerst das Datum des ersten Spieltags wählen.","err");return;}if(prevArmed!=="plan"){armed="plan";renderAll();return;}var cnt=[0,0,0],have={};days.forEach(function(x){have[x.date]=1;x.matches.forEach(function(mm){cnt[mm.pairing]++;});});for(var q=0;q<pi.n;q++){var dt=addDays(pi.start,14*q);if(have[dt])continue;var best=0;for(var z=1;z<3;z++){if(cnt[z]<cnt[best])best=z;}cnt[best]++;var nm=newMatch(best);nm.id=nm.id+q;saveDay({id:newId("d")+q,date:dt,matches:[nm]});}var cb={players:config.players.slice()};cb.endDate=(isIso(config.endDate)&&config.endDate>pi.end)?config.endDate:pi.end;cfgDirty=false;planDirty=false;write("/config",cb);return;}
 if(act==="toggle-edit"){editDay=editDay===btn.dataset.day?null:btn.dataset.day;renderAll();return;}
 if(act==="add-match"){d=findDay(btn.dataset.day);if(!d)return;var sel=$("np-"+d.id);b=cloneDay(d);b.matches.push(newMatch(sel?+sel.value:suggestPairing(days)));saveDay(b);return;}
 if(act==="del-day"){d=findDay(btn.dataset.day);if(!d)return;if(prevArmed!=="d|"+d.id){armed="d|"+d.id;renderAll();return;}editDay=null;write("/days/"+d.id,null);return;}
