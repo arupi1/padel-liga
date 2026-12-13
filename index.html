@@ -99,6 +99,11 @@ body.hasbg .sec-head,body.hasbg .days h3,body.hasbg #season{text-shadow:0 0 2px 
 .me{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .mebtn{display:flex;align-items:center;gap:8px;background:transparent;color:var(--ink);border:1px solid var(--line);padding:8px 10px;text-align:left;font-weight:500;min-width:0}
 .mebtn.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:600}
+.mecur{display:flex;align-items:center;gap:12px}
+.mecur div{flex:1;min-width:0;display:flex;flex-direction:column}
+.mecur strong{font-size:18px;overflow-wrap:anywhere}
+.mebox{margin-top:12px;padding:12px;border:1px solid var(--accent);border-radius:8px;display:flex;flex-direction:column;gap:10px}
+.mebox p{margin:0}
 .pollnav{display:flex;align-items:center;gap:10px;margin-bottom:10px}
 .pollnav div{flex:1;min-width:0;text-align:center}
 .pollnav b{display:block;font-family:var(--display);font-weight:800;font-size:22px;text-transform:uppercase;line-height:1.1}
@@ -296,8 +301,8 @@ button.wide{width:100%;padding:14px}
   <div class="sec-head"><h2 id="h-poll">Termine</h2><small>wer kann wann</small></div>
   <div class="panel">
     <h3>Wer bist du?</h3>
-    <div class="me" id="me-pick"></div>
-    <p class="preview" style="margin-top:10px">Die Auswahl gilt nur für dieses Gerät. Danach tippst du in deiner Spalte: einmal für «kann», zweimal für «vielleicht», dreimal für «kann nicht».</p>
+    <div id="me-pick"></div>
+    <p class="preview" style="margin-top:10px">Die Auswahl bleibt auf diesem Gerät gespeichert, eintragen kannst du nur in deiner eigenen Spalte: einmal tippen für «kann», zweimal für «vielleicht», dreimal für «kann nicht».</p>
   </div>
   <div id="poll"><p class="empty">Wird geladen …</p></div>
 </section>
@@ -438,7 +443,7 @@ var BG_BASE=REMOTE?DB_URL.replace(/\/+$/,"")+"/padel/"+encodeURIComponent(LIGA+"
 var BG_CACHE="padel-liga-hintergrund",bgv=null;
 var APP="Padel Fätzte",infoDraft={},statSt=null,statK=null;
 var BK_BASE=REMOTE?DB_URL.replace(/\/+$/,"")+"/padelbackup/"+encodeURIComponent(LIGA):"",BK_LOCAL=LOCAL_KEY+"-sicherungen",bkList=null,bkDenied=false,bkImport=null;
-var ME_KEY="padel-liga-ich",me=null,pollDay=null,avail={};
+var ME_KEY="padel-liga-ich",me=null,meCand=null,mePicking=false,pollDay=null,avail={};
 try{var mv=localStorage.getItem(ME_KEY);if(/^[0-3]$/.test(mv||""))me=+mv;}catch(e){}
 var AV_SYM={y:"\u2713",m:"?",n:"\u2717","":""},AV_NEXT={"":"y",y:"m",m:"n",n:""},AV_WORD={y:"kann",m:"vielleicht",n:"kann nicht","":"keine Antwort"};
 var tree={},config={players:DEFAULT_PLAYERS.slice(),endDate:""},photos=[null,null,null,null],extra={best:null,last:null},days=[],drafts={},armed=null,editDay=null,cfgDirty=false,newDateDirty=false,planDirty=false,openDays={},loaded=false,statusTimer=null,chains={},pending=0,es=null,pollTimer=null,lastJson="";
@@ -461,7 +466,12 @@ function fileToAvatar(file){return new Promise(function(res,rej){var url=URL.cre
 function availGet(dayId,pi,date){var a=avail[dayId];a=a&&typeof a==="object"?a["p"+pi]:null;var v=a&&typeof a==="object"?a[date]:"";return (v==="y"||v==="m"||v==="n")?v:"";}
 function pollWindow(d){var out=[],c=slotOf(d);for(var k=-6;k<=7;k++)out.push(addDays(c,k));return out;}
 function shortDay(iso){var q=iso.split("-"),dt=new Date(Date.UTC(+q[0],+q[1]-1,+q[2]));return ["So","Mo","Di","Mi","Do","Fr","Sa"][dt.getUTCDay()]+" "+q[2]+"."+q[1]+".";}
-function renderPoll(){var pick="";for(var i=0;i<4;i++)pick+='<button type="button" class="mebtn'+(me===i?" on":"")+'" data-action="me" data-i="'+i+'" aria-pressed="'+(me===i)+'">'+avatarHtml(i,"sm")+'<span class="pn">'+esc(config.players[i])+"</span></button>";$("me-pick").innerHTML=pick;
+function renderMe(){var el=$("me-pick"),h="",i;if(me!==null&&!mePicking){h='<div class="mecur">'+avatarHtml(me)+'<div><span class="preview">Auf diesem Gerät bist du</span><strong>'+esc(config.players[me])+'</strong></div><button type="button" class="'+(armed==="mechg"?"danger":"ghost")+'" data-action="me-change">'+(armed==="mechg"?"Wirklich wechseln?":"Wechseln")+"</button></div>";}
+else{h='<div class="me">';for(i=0;i<4;i++)h+='<button type="button" class="mebtn'+(meCand===i?" on":"")+'" data-action="me-pick" data-i="'+i+'" aria-pressed="'+(meCand===i)+'">'+avatarHtml(i,"sm")+'<span class="pn">'+esc(config.players[i])+"</span></button>";h+="</div>";
+if(meCand!==null)h+='<div class="mebox"><p>Du bist <strong>'+esc(config.players[meCand])+"</strong>? Danach trägst du auf diesem Gerät nur noch für "+esc(config.players[meCand])+' ein.</p><div class="acts"><button type="button" data-action="me-ok">Ja, das bin ich</button><button type="button" class="ghost" data-action="me-cancel">Abbrechen</button></div></div>';
+else if(me!==null)h+='<div class="acts" style="margin-top:10px"><button type="button" class="ghost" data-action="me-cancel">Abbrechen</button></div>';}
+el.innerHTML=h;}
+function renderPoll(){renderMe();
 var up=days.filter(function(d){return !isPlayed(d)&&isIso(d.date);}).sort(byDateAsc),el=$("poll");
 if(!up.length){el.innerHTML='<p class="empty">'+(loaded?"Es gibt noch keinen offenen Spieltag. Lege zuerst im Bereich Spieltage einen an.":"Wird geladen …")+"</p>";return;}
 var idx=0;for(var j=0;j<up.length;j++){if(up[j].id===pollDay)idx=j;}var d=up[idx];pollDay=d.id;var win=pollWindow(d),today=todayIso(),allY=[],best=null,bestN=0,answered=0,p;
@@ -541,7 +551,7 @@ function shareText(d){var t=APP+": Spieltag am "+fmtDate(d.date)+(d.time?" um "+
 function legacyCopy(text){return new Promise(function(res,rej){var ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();var ok=false;try{ok=document.execCommand("copy");}catch(e){}document.body.removeChild(ta);if(ok)res();else rej(new Error("copy"));});}
 function copyText(text){if(navigator.clipboard&&navigator.clipboard.writeText)return navigator.clipboard.writeText(text).catch(function(){return legacyCopy(text);});return legacyCopy(text);}
 function downloadText(name,text,mime){var url=URL.createObjectURL(new Blob([text],{type:mime})),a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(url);},4000);}
-function icsEsc(v){return String(v).replace(/\\/g,"\\\\").replace(/;/g,"\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n");}
+function icsEsc(v){return String(v).replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n");}
 function icsText(d){var f=function(x){return x.toISOString().replace(/[-:]/g,"").slice(0,15);},L=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Padel Faetzte//DE","BEGIN:VEVENT","UID:"+d.id+"@padel-faetzte","DTSTAMP:"+f(new Date())+"Z"];if(d.time){var hm=d.time.split(":"),st=new Date(Date.UTC(+d.date.slice(0,4),+d.date.slice(5,7)-1,+d.date.slice(8,10),+hm[0],+hm[1]));L.push("DTSTART:"+f(st),"DTEND:"+f(new Date(st.getTime()+90*60000)));}else{L.push("DTSTART;VALUE=DATE:"+d.date.replace(/-/g,""),"DTEND;VALUE=DATE:"+addDays(d.date,1).replace(/-/g,""));}var desc=d.matches.filter(function(m){return !m.done;}).map(function(m){return teamName(m.pairing,0)+" gegen "+teamName(m.pairing,1);}).join("\n");L.push("SUMMARY:"+icsEsc(APP));if(d.place)L.push("LOCATION:"+icsEsc(d.place));if(mapUrl(d))L.push("URL:"+mapUrl(d));if(desc)L.push("DESCRIPTION:"+icsEsc(desc));L.push("END:VEVENT","END:VCALENDAR");return L.join("\r\n");}
 function slotOf(d){return d.slot||d.date;}
 function rangeText(d){var c=slotOf(d);return "zwischen "+shortDay(addDays(c,-6))+" und "+shortDay(addDays(c,7));}
@@ -608,7 +618,10 @@ if(act==="bk-download"){downloadText("padel-sicherung-"+todayIso()+".json",JSON.
 if(act==="bk-restore"){var bid=btn.dataset.id;if(prevArmed!=="bk|"+bid){armed="bk|"+bid;renderAll();return;}renderAll();bkGet(bid).then(function(x){bkRestore(x&&x.data);},function(e){setStatus("Sicherung konnte nicht geladen werden. "+explain(e),"err",true);});return;}
 if(act==="bk-import-go"){var imp=bkImport;bkImport=null;if(imp)bkRestore(imp.data);else renderAll();return;}
 if(act==="bk-import-no"){bkImport=null;renderAll();return;}
-if(act==="me"){me=+btn.dataset.i;try{localStorage.setItem(ME_KEY,String(me));}catch(e){}renderAll();return;}
+if(act==="me-pick"){meCand=+btn.dataset.i;renderAll();return;}
+if(act==="me-ok"){if(meCand===null){renderAll();return;}me=meCand;meCand=null;mePicking=false;try{localStorage.setItem(ME_KEY,String(me));}catch(e){}renderAll();setStatus("Gespeichert: Auf diesem Gerät bist du "+config.players[me]+".");return;}
+if(act==="me-cancel"){meCand=null;mePicking=false;renderAll();return;}
+if(act==="me-change"){if(prevArmed!=="mechg"){armed="mechg";renderAll();return;}mePicking=true;meCand=null;renderAll();return;}
 if(act==="poll-step"){if(btn.disabled)return;var ups=days.filter(function(x){return !isPlayed(x)&&isIso(x.date);}).sort(byDateAsc),at=0;for(var u=0;u<ups.length;u++){if(ups[u].id===pollDay)at=u;}at=Math.max(0,Math.min(ups.length-1,at+(+btn.dataset.step)));if(ups[at])pollDay=ups[at].id;renderAll();return;}
 if(act==="poll-day"){pollDay=btn.dataset.day;location.hash="termine";renderAll();return;}
 if(act==="avail"){d=findDay(pollDay);if(!d||me===null||!isIso(btn.dataset.date))return;var nx=AV_NEXT[availGet(d.id,me,btn.dataset.date)];write("/avail/"+d.id+"/p"+me+"/"+btn.dataset.date,nx||null,true);return;}
